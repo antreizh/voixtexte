@@ -489,24 +489,38 @@ els.unmask.addEventListener('click', unmask);
 
 // Second moyen de revenir : appui long (1 s) n'importe où sur l'écran noir.
 // Un simple toucher ne fait toujours rien (pas de sortie involontaire).
+// Sur téléphone, on suit les événements tactiles natifs (les événements « pointer » peuvent
+// être interrompus par Chrome pendant un appui prolongé) ; à la souris, les événements pointer.
 (() => {
   const hold = $('blackoutHold');
+  const HOLD_MS = 900;
   let timer = null, x0 = 0, y0 = 0;
   const cancel = () => { clearTimeout(timer); timer = null; hold.classList.remove('on'); };
-  els.blackout.addEventListener('pointerdown', (e) => {
-    if (e.target === els.unmask) return;
-    x0 = e.clientX; y0 = e.clientY;
-    hold.style.left = x0 + 'px'; hold.style.top = y0 + 'px';
-    hold.classList.remove('on'); void hold.offsetWidth; hold.classList.add('on');
+  const begin = (x, y) => {
+    cancel();
+    x0 = x; y0 = y;
+    hold.style.left = x + 'px'; hold.style.top = y + 'px';
+    void hold.offsetWidth; hold.classList.add('on');
     timer = setTimeout(() => {
       cancel();
-      if (navigator.vibrate) navigator.vibrate(30);
+      if (navigator.vibrate) navigator.vibrate(40);
       unmask();
-    }, 1000);
-  });
-  els.blackout.addEventListener('pointermove', (e) => { if (timer && Math.hypot(e.clientX - x0, e.clientY - y0) > 25) cancel(); });
-  ['pointerup', 'pointercancel', 'pointerleave'].forEach((t) => els.blackout.addEventListener(t, cancel));
-  els.blackout.addEventListener('contextmenu', (e) => e.preventDefault()); // pas de menu sur appui long
+    }, HOLD_MS);
+  };
+  const moved = (x, y) => { if (timer && Math.hypot(x - x0, y - y0) > 40) cancel(); };
+  const onCorner = (t) => t === els.unmask;
+  els.blackout.addEventListener('touchstart', (e) => {
+    if (onCorner(e.target) || e.touches.length !== 1) return cancel();
+    e.preventDefault(); // pas de sélection, de loupe ni de menu système
+    begin(e.touches[0].clientX, e.touches[0].clientY);
+  }, { passive: false });
+  els.blackout.addEventListener('touchmove', (e) => { if (e.touches[0]) moved(e.touches[0].clientX, e.touches[0].clientY); }, { passive: true });
+  els.blackout.addEventListener('touchend', cancel);
+  els.blackout.addEventListener('touchcancel', cancel);
+  els.blackout.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse' && !onCorner(e.target)) begin(e.clientX, e.clientY); });
+  els.blackout.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') moved(e.clientX, e.clientY); });
+  els.blackout.addEventListener('pointerup', (e) => { if (e.pointerType === 'mouse') cancel(); });
+  els.blackout.addEventListener('contextmenu', (e) => e.preventDefault());
 })();
 
 
@@ -730,6 +744,9 @@ window.VT = {
   setMaskBtn: () => {}, // bouton 🌑 toujours visible dans l'en-tête
 };
 VTReport.init();
+// Version affichée dans les réglages (pour vérifier que le téléphone a chargé la dernière).
+const APP_VERSION = '41';
+document.getElementById('appVersion').textContent = 'VTS — version ' + APP_VERSION;
 document.body.classList.toggle('no-welcome', !VTReport.settings().welcome);
 setMode(mode);
 

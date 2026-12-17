@@ -226,12 +226,12 @@ dialog.full {
   /* Zone tactile de 64 px, au-dessus de la barre de navigation d'Android (zones de sécurité),
      pour rester visible et touchable quand l'appli s'affiche bord à bord. */
   position: absolute; right: env(safe-area-inset-right, 0px); bottom: env(safe-area-inset-bottom, 0px);
-  width: 64px; height: 64px; padding: 0; border: none;
+  width: 96px; height: 96px; padding: 0; border: none;
   background: transparent; cursor: pointer; -webkit-tap-highlight-color: transparent;
 }
 .blackout-corner::after {
-  content: ""; position: absolute; right: 0; bottom: 0; width: 30px; height: 30px;
-  background: #2a2a2a; border-top-left-radius: 100%;
+  content: ""; position: absolute; right: 0; bottom: 0; width: 52px; height: 52px;
+  background: #2e2e2e; border-top-left-radius: 100%;
 }
 .blackout-corner:active::after { background: #444; }
 /* Retour visuel de l'appui long (cercle qui se remplit) */
@@ -239,7 +239,7 @@ dialog.full {
   position: absolute; width: 64px; height: 64px; margin: -32px 0 0 -32px; border-radius: 50%;
   border: 2px solid #333; pointer-events: none; opacity: 0; transform: scale(.4);
 }
-.blackout-hold.on { opacity: 1; transform: scale(1); transition: transform 1s linear, opacity .2s; }
+.blackout-hold.on { opacity: 1; transform: scale(1); transition: transform .9s linear, opacity .2s; }
 body.masked { overflow: hidden; }
 .link-btn {
   background: none; border: none; padding: 0; font: inherit; font-size: .85rem; color: var(--accent); white-space: nowrap;
@@ -377,3 +377,4 @@ body.masked { overflow: hidden; }
 #textDialog[open] { display: flex; flex-direction: column; }
 #textDialog .text-view { flex: 1; }
 .resume-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.app-version { text-align: center; margin-top: 4px; }
