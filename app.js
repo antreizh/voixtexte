@@ -693,7 +693,9 @@ els.lang.addEventListener('change', () => {
 });
 
 els.newRec.addEventListener('click', () => {
-  if (!current.segments.length) return toast('Enregistrement déjà vide');
+  // Vide = ni texte, ni son, ni compte-rendu (un son pas encore retranscrit n'est pas « vide »).
+  if (!current.segments.length && !current.audioId && !current.report) return toast('Enregistrement déjà vide');
+  if (isBusy()) return toast('Arrêtez d\'abord l\'enregistrement en cours');
   switchTo(newRecording());
   toast('Nouvel enregistrement — l\'ancien est dans 📚');
 });
@@ -775,7 +777,7 @@ window.VT = {
 };
 VTReport.init();
 // Version affichée dans les réglages (pour vérifier que le téléphone a chargé la dernière).
-const APP_VERSION = '42';
+const APP_VERSION = '43';
 document.getElementById('appVersion').textContent = 'VTS — version ' + APP_VERSION;
 document.body.classList.toggle('no-welcome', !VTReport.settings().welcome);
 setMode(mode);
