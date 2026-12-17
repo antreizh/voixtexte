@@ -58,8 +58,9 @@ texte (`retrans_100_…`) et le fichier son (`enr_…`), pour réécouter ou ret
 Un seul micro est utilisé pour la reconnaissance, l'analyse des voix et l'enregistrement.
 Chaque dictée relancée sur un enregistrement qui a déjà un son démarre un nouvel enregistrement.
 Option dans ⚙️ (« Enregistrer aussi le son pendant la dictée en direct »). Sur un téléphone où
-la dictée doit passer en mode classique, le son n'est pas enregistré (un message l'indique) :
-utilisez alors le mode « Enregistrement audio ».
+la dictée doit passer en mode classique, l'appli tente d'enregistrer le son en parallèle et vérifie
+que dictée et enregistrement fonctionnent ensemble ; sinon elle garde la dictée, conserve le son
+déjà capté, et indique d'utiliser le mode « Enregistrement audio » puis « Retranscrire ».
 
 ## Enregistrement audio ⏺️
 

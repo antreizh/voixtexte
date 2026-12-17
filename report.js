@@ -906,7 +906,8 @@ ${transcript}`;
         claudeAuto: $('sClaudeAuto').checked,
         autoExport: $('sAutoExport').checked,
       };
-      if (st.voices) { try { localStorage.removeItem('voixtexte.noTrack'); } catch { /* ignoré */ } }
+      // Réessayer le micro partagé / l'enregistrement parallèle quand on réenregistre les options.
+      if (st.voices || st.recordDictation) { try { localStorage.removeItem('voixtexte.noTrack'); localStorage.removeItem('voixtexte.noParallel'); } catch { /* ignoré */ } }
       // On conserve les réglages qui ne sont pas dans cette fenêtre (ex. traduction).
       if (!saveSettings({ ...settings(), ...st })) { alert('Enregistrement impossible (stockage plein ?). Essayez un logo plus léger.'); return; }
       $('settingsDialog').close();

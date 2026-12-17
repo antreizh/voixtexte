@@ -209,8 +209,15 @@ let soundWarned = false;
 // Sur certains téléphones, la reconnaissance alimentée par une piste micro ne marche pas :
 // on revient alors à la dictée classique, et on s'en souvient pour ce téléphone.
 const STORE_NO_TRACK = 'voixtexte.noTrack';
+// En dictée classique, on tente d'enregistrer le son en parallèle ; si le téléphone ne
+// permet pas les deux à la fois, on s'en souvient aussi.
+const STORE_NO_PARALLEL = 'voixtexte.noParallel';
+// Version des essais : un choix mémorisé avec une version plus ancienne est réessayé une fois.
+const MIC_TRIAL = '2';
+const remembered = (k) => store.get(k) === MIC_TRIAL;
 let heardSomething = false;  // la reconnaissance a renvoyé au moins un résultat
 let watchdog = null;
+let parallelCheck = null;
 
 // Arrête l'enregistrement du son de la dictée puis libère le micro partagé.
 function releaseMic(discard = false) {
@@ -223,14 +230,63 @@ function releaseMic(discard = false) {
 function fallbackToClassic() {
   if (!voiceTrack || !listening) return;
   clearTimeout(watchdog);
-  store.set(STORE_NO_TRACK, '1');
-  VTVoices.close();
-  releaseMic(true); // la dictée classique n'enregistre pas le son : fragment abandonné
+  store.set(STORE_NO_TRACK, MIC_TRIAL);
   voiceTrack = null;
   if (recognition) { try { recognition.abort(); } catch { /* déjà arrêtée */ } }
   const r = recognition = createRecognition();
   try { r.start(); } catch (e) { stop(); setStatus('Impossible de démarrer : ' + e.message); return; }
-  toast('Dictée classique sur ce téléphone (sans couleurs des voix ni enregistrement du son)');
+  // Le micro déjà ouvert continue d'enregistrer le son, si le téléphone l'accepte en parallèle.
+  if (micStream && !remembered(STORE_NO_PARALLEL)) {
+    watchParallel(micStream);
+    toast('Dictée classique sur ce téléphone ; le son continue d\'être enregistré');
+  } else {
+    VTVoices.close();
+    releaseMic(); // la partie déjà enregistrée est conservée
+    toast('Dictée classique sur ce téléphone (sans couleurs des voix ni enregistrement du son)');
+  }
+}
+
+// Dictée classique + son : le moteur vocal écoute le micro lui-même, l'appli ouvre le
+// micro de son côté pour enregistrer. Selon les téléphones, Android l'accepte ou non.
+function startParallelSound(r) {
+  navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }).then(async (stream) => {
+    if (!listening || recognition !== r) { stream.getTracks().forEach((t) => t.stop()); return; }
+    micStream = stream;
+    await VTVoices.attach(stream); // contrôle du son capté (et couleurs des voix)
+    await audioApi().recordWith(stream, current).catch(() => {});
+    if (micStream === stream) watchParallel(stream);
+  }, () => {
+    if (!soundWarned) { soundWarned = true; toast('Son non enregistré pendant la dictée (micro indisponible)'); }
+  });
+}
+
+// Vérifie pendant 30 s que dictée et enregistrement fonctionnent ensemble.
+function watchParallel(stream) {
+  clearTimeout(parallelCheck);
+  const segs0 = current.segments.length;
+  const act0 = VTVoices.activity();
+  heardSomething = false;
+  const t0 = Date.now();
+  const check = () => {
+    if (!listening || micStream !== stream) return;
+    const heard = VTVoices.activity() - act0; // parole captée par l'enregistreur
+    // 1) on parle, mais la dictée ne reconnaît plus rien : l'enregistrement la bloque.
+    if (!heardSomething && heard > 40) return abandonParallel(true);
+    // 2) la dictée reconnaît, mais l'enregistreur ne reçoit que du silence.
+    if (current.segments.length - segs0 >= 2 && heard < 5) return abandonParallel(false);
+    if (Date.now() - t0 < 30000) parallelCheck = setTimeout(check, 3000);
+  };
+  parallelCheck = setTimeout(check, 8000);
+}
+
+function abandonParallel(dictationBlocked) {
+  store.set(STORE_NO_PARALLEL, MIC_TRIAL);
+  VTVoices.close();
+  releaseMic(!dictationBlocked); // son silencieux : supprimé ; sinon la partie enregistrée est gardée
+  toast('Ce téléphone ne permet pas la dictée et l\'enregistrement du son en même temps : ' +
+    'utilisez le mode Enregistrement audio, puis Retranscrire');
+  // La dictée était bloquée par l'enregistrement : on la relance.
+  if (dictationBlocked && recognition) { try { recognition.abort(); } catch { /* relance dans onend */ } }
 }
 
 // Mot-clé prononcé seul (« Décision… » puis pause) : il s'applique à la phrase suivante.
@@ -348,10 +404,11 @@ function releaseWakeLock() {
 function start() {
   if (!SpeechRecognition || listening) return;
   const st = VTReport.settings();
-  const trackOk = VTVoices.supported() && store.get(STORE_NO_TRACK) !== '1';
+  const trackOk = VTVoices.supported() && !remembered(STORE_NO_TRACK);
   const wantSound = st.recordDictation !== false && Boolean(audioApi());
+  const parallelOk = !trackOk && !remembered(STORE_NO_PARALLEL);
   // Un fichier son par enregistrement : si celui-ci en a déjà un, on en commence un nouveau.
-  if (wantSound && trackOk && current.audioId) switchTo(newRecording());
+  if (wantSound && (trackOk || parallelOk) && current.audioId) switchTo(newRecording());
   listening = true;
   // Enregistrement encore vide : son heure de début est celle du démarrage de la dictée.
   if (!current.segments.length && !current.audioId) { current.start = Date.now(); persist(); }
@@ -392,11 +449,13 @@ function start() {
       watchdog = setTimeout(check, 7000);
     }, () => go(null));
   } else {
-    if (wantSound && !trackOk && !soundWarned) {
+    go(null);
+    if (wantSound && parallelOk) {
+      startParallelSound(r); // après le moteur vocal, qui prend le micro en premier
+    } else if (wantSound && !soundWarned) {
       soundWarned = true;
       toast('Son non enregistré pendant la dictée sur ce téléphone : utilisez le mode Enregistrement audio');
     }
-    go(null);
   }
   els.mic.setAttribute('aria-pressed', 'true');
   els.mic.setAttribute('aria-label', 'Arrêter la transcription');
@@ -437,6 +496,7 @@ function stop() {
   const wasListening = listening;
   const target = current;
   listening = false;
+  clearTimeout(parallelCheck);
   // Correction par Claude (option), une fois arrivées les dernières phrases.
   if (wasListening) setTimeout(() => VTReport.autoCorrect(target), 1500);
   clearTimeout(watchdog);
