@@ -777,7 +777,7 @@ window.VT = {
 };
 VTReport.init();
 // Version affichée dans les réglages (pour vérifier que le téléphone a chargé la dernière).
-const APP_VERSION = '43';
+const APP_VERSION = '44';
 document.getElementById('appVersion').textContent = 'VTS — version ' + APP_VERSION;
 document.body.classList.toggle('no-welcome', !VTReport.settings().welcome);
 setMode(mode);

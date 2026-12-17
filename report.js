@@ -906,8 +906,12 @@ ${transcript}`;
         claudeAuto: $('sClaudeAuto').checked,
         autoExport: $('sAutoExport').checked,
       };
-      // Réessayer le micro partagé / l'enregistrement parallèle quand on réenregistre les options.
-      if (st.voices || st.recordDictation) { try { localStorage.removeItem('voixtexte.noTrack'); localStorage.removeItem('voixtexte.noParallel'); } catch { /* ignoré */ } }
+      // Réessayer le micro partagé / l'enregistrement parallèle seulement quand l'utilisateur
+      // active une de ces options (et non à chaque enregistrement des réglages).
+      const before = settings();
+      if ((st.voices && !before.voices) || (st.recordDictation && !before.recordDictation)) {
+        try { localStorage.removeItem('voixtexte.noTrack'); localStorage.removeItem('voixtexte.noParallel'); } catch { /* ignoré */ }
+      }
       // On conserve les réglages qui ne sont pas dans cette fenêtre (ex. traduction).
       if (!saveSettings({ ...settings(), ...st })) { alert('Enregistrement impossible (stockage plein ?). Essayez un logo plus léger.'); return; }
       $('settingsDialog').close();
