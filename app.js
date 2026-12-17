@@ -487,6 +487,28 @@ function unmask() {
 const isBusy = () => listening || Boolean(audioApi() && audioApi().isRecording());
 els.unmask.addEventListener('click', unmask);
 
+// Second moyen de revenir : appui long (1 s) n'importe où sur l'écran noir.
+// Un simple toucher ne fait toujours rien (pas de sortie involontaire).
+(() => {
+  const hold = $('blackoutHold');
+  let timer = null, x0 = 0, y0 = 0;
+  const cancel = () => { clearTimeout(timer); timer = null; hold.classList.remove('on'); };
+  els.blackout.addEventListener('pointerdown', (e) => {
+    if (e.target === els.unmask) return;
+    x0 = e.clientX; y0 = e.clientY;
+    hold.style.left = x0 + 'px'; hold.style.top = y0 + 'px';
+    hold.classList.remove('on'); void hold.offsetWidth; hold.classList.add('on');
+    timer = setTimeout(() => {
+      cancel();
+      if (navigator.vibrate) navigator.vibrate(30);
+      unmask();
+    }, 1000);
+  });
+  els.blackout.addEventListener('pointermove', (e) => { if (timer && Math.hypot(e.clientX - x0, e.clientY - y0) > 25) cancel(); });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach((t) => els.blackout.addEventListener(t, cancel));
+  els.blackout.addEventListener('contextmenu', (e) => e.preventDefault()); // pas de menu sur appui long
+})();
+
 
 els.maskBtn.addEventListener('click', mask);
 // Une sortie du plein écran (geste système, bouton retour) réaffiche aussi l'appli.
