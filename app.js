@@ -218,6 +218,27 @@ const remembered = (k) => store.get(k) === MIC_TRIAL;
 let heardSomething = false;  // la reconnaissance a renvoyé au moins un résultat
 let watchdog = null;
 let parallelCheck = null;
+// Surveillance continue : un moteur vocal peut « garder » le texte sans le transmettre
+// (observé sur Android avec le micro partagé). On le force alors à livrer.
+let lastResultAt = 0;   // dernier résultat reçu (provisoire ou définitif)
+let actAtResult = 0;    // activité vocale mesurée à ce moment-là
+let stallFlushes = 0;   // livraisons forcées consécutives restées sans effet
+let stallTimer = null;
+
+function checkStall() {
+  if (!listening || !recognition || document.visibilityState === 'hidden') return;
+  const since = Date.now() - lastResultAt;
+  const speech = VTVoices.isOpen() ? VTVoices.activity() - actAtResult : null; // ~20 mesures/s de parole
+  const stalled = speech === null ? since > 15000 : (speech > 80 && since > 6000);
+  if (!stalled) return;
+  stallFlushes++;
+  lastResultAt = Date.now();
+  actAtResult = VTVoices.activity();
+  // Deux livraisons forcées sans effet avec le micro partagé : on passe en mode classique.
+  if (stallFlushes >= 2 && voiceTrack) { stallFlushes = 0; fallbackToClassic(); return; }
+  // stop() demande au moteur de rendre ce qu'il a entendu ; la dictée repart dans onend.
+  try { recognition.stop(); } catch { /* déjà arrêtée */ }
+}
 
 // Arrête l'enregistrement du son de la dictée puis libère le micro partagé.
 function releaseMic(discard = false) {
@@ -326,6 +347,9 @@ function createRecognition() {
 
   r.onresult = (event) => {
     heardSomething = true;
+    lastResultAt = Date.now();
+    actAtResult = VTVoices.activity();
+    stallFlushes = 0;
     let interimText = '';
     for (let i = 0; i < event.results.length; i++) {
       const res = event.results[i];
@@ -427,6 +451,11 @@ function start() {
   };
   // Distinction des voix : un seul micro pour la reconnaissance et l'analyse du son.
   heardSomething = false;
+  lastResultAt = Date.now();
+  actAtResult = VTVoices.activity();
+  stallFlushes = 0;
+  clearInterval(stallTimer);
+  stallTimer = setInterval(checkStall, 2000);
   clearTimeout(watchdog);
   if (typeof VTTranslate !== 'undefined') VTTranslate.prepare(); // pendant le geste de l'utilisateur
   if ((st.voices || wantSound) && trackOk) {
@@ -532,6 +561,7 @@ function stop() {
   const wasListening = listening;
   const target = current;
   listening = false;
+  clearInterval(stallTimer);
   clearTimeout(parallelCheck);
   // Correction par Claude (option), une fois arrivées les dernières phrases.
   if (wasListening) setTimeout(() => VTReport.autoCorrect(target), 1500);
@@ -745,7 +775,7 @@ window.VT = {
 };
 VTReport.init();
 // Version affichée dans les réglages (pour vérifier que le téléphone a chargé la dernière).
-const APP_VERSION = '41';
+const APP_VERSION = '42';
 document.getElementById('appVersion').textContent = 'VTS — version ' + APP_VERSION;
 document.body.classList.toggle('no-welcome', !VTReport.settings().welcome);
 setMode(mode);
